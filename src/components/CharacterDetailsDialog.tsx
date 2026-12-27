@@ -14,7 +14,7 @@ import {
   Skull, 
   Leaf, 
   Unlink,
-  Heart,
+  Crown,
   Projector
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -31,6 +31,9 @@ interface CharacterDetailsDialogProps {
   characterLinks?: CharacterLinks;
   onLinkCharacter?: (type: 'cupid' | 'wildChild', characterId: string, targetId: string) => void;
   playerName?: string;
+  isMayor?: boolean;
+  onSetMayor?: (id: string) => void;
+  onPickMayor?: () => void;
 }
 
 const getPlayingTip = (character: CharacterType): string => {
@@ -69,7 +72,10 @@ const CharacterDetailsDialog: React.FC<CharacterDetailsDialogProps> = ({
   gameCharacters = [],
   characterLinks,
   onLinkCharacter,
-  playerName = ''
+  playerName = '',
+  isMayor = false,
+  onSetMayor,
+  onPickMayor
 }) => {
   const playingTip = getPlayingTip(character);
   const [linkSelectionOpen, setLinkSelectionOpen] = useState<'cupid' | 'wildChild' | null>(null);
@@ -96,6 +102,11 @@ const CharacterDetailsDialog: React.FC<CharacterDetailsDialogProps> = ({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {character.name}
+            {isMayor && (
+              <span className="text-xs bg-amber-400 text-gray-900 px-1.5 py-0.5 rounded-full flex items-center gap-1">
+                <Crown className="h-3 w-3" /> Maire
+              </span>
+            )}
             {!isAlive && (
               <span className="text-xs bg-red-500 text-white px-1.5 py-0.5 rounded-full flex items-center gap-1">
                 <Skull className="h-3 w-3" /> Éliminé
@@ -219,6 +230,24 @@ const CharacterDetailsDialog: React.FC<CharacterDetailsDialogProps> = ({
             </div>
           )}
           
+          {isMayor && !isAlive && onPickMayor && (
+            <Button
+              className="w-full bg-amber-400 font-semibold text-gray-900 hover:bg-amber-300"
+              onClick={() => { onClose(); onPickMayor(); }}
+            >
+              <Crown className="mr-2 h-4 w-4" /> Choisir le nouveau maire
+            </Button>
+          )}
+          {!isMayor && isAlive && onSetMayor && (
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={() => onSetMayor(character.instanceId || character.id)}
+            >
+              <Crown className="mr-2 h-4 w-4" /> Nommer maire
+            </Button>
+          )}
+
           {projectorEnabled && (
             <Button
               variant="outline"

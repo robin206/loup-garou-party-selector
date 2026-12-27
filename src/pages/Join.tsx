@@ -294,9 +294,13 @@ const Join = () => {
 
       {error && <p role="alert" className="text-sm text-amber-300">{error.message}</p>}
       {!moi.vivant && (
-        <p className="rounded-xl border border-white/15 bg-white/5 px-4 py-3 flex items-center gap-3">
-          <Skull className="h-5 w-5 shrink-0" /> Tu es mort. Garde le silence jusqu'à la fin de la partie.
-        </p>
+        <div role="status" className="rounded-xl bg-white px-4 py-4 flex items-center gap-4 text-red-600">
+          <Skull className="h-10 w-10 shrink-0" aria-hidden="true" />
+          <div>
+            <p className="text-3xl font-extrabold leading-tight">Tu es mort</p>
+            <p className="font-semibold">Garde le silence jusqu'à la fin de la partie.</p>
+          </div>
+        </div>
       )}
 
       {dealt && moi.role_id && moi.camp

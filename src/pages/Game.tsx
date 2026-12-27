@@ -3,7 +3,9 @@ import { lazy, Suspense, useCallback, useState, useEffect } from 'react';
 import { useLocation, Navigate, useNavigate } from 'react-router-dom';
 import { GameState, CharacterType, GamePhase, CharacterLinks, GameNotification } from '@/types';
 import Header from '@/components/Header';
-import GameMasterGuide from '@/components/GameMasterGuide';
+import GameMasterGuide, { PlayerPick } from '@/components/GameMasterGuide';
+import PlayerPickerDialog from '@/components/PlayerPickerDialog';
+import { buildProjectorPlayers, characterKey, isMayorDead, playerLabel } from '@/lib/players';
 import { toggleStep } from '@/lib/stepProgress';
 import SoundSampler from '@/components/SoundSampler';
 import CharactersList from '@/components/CharactersList';
@@ -58,6 +60,9 @@ const Game = () => {
     wildChildModel: null,
     linkedCharactersVisible: true
   });
+  const [mayor, setMayor] = useState<string | null>(initialGameState.mayor ?? null);
+  // Choix de joueur ouvert (maire, amoureux, modèle)
+  const [playerPick, setPlayerPick] = useState<PlayerPick | null>(null);
   const [gameNotifications, setGameNotifications] = useState<GameNotification[]>([]);
   const [showPlayerNames, setShowPlayerNames] = useState<boolean>(initialGameState.showPlayerNames || false);
   // Étapes cochées par le maître du jeu dans la phase en cours (remises à zéro à chaque changement de phase)
@@ -116,6 +121,7 @@ const Game = () => {
         dayCount,
         aliveCharacters,
         characterLinks,
+        mayor,
         showPlayerNames,
         gameCharacters: selectedGameCharacters,
         completedSteps
@@ -123,60 +129,34 @@ const Game = () => {
       
       localStorage.setItem(GAME_STATE_STORAGE_KEY, JSON.stringify(currentGameState));
     }
-  }, [gamePhase, dayCount, aliveCharacters, characterLinks, showPlayerNames, selectedGameCharacters, completedSteps, players, characters, selectedCharacters]);
+  }, [gamePhase, dayCount, aliveCharacters, characterLinks, mayor, showPlayerNames, selectedGameCharacters, completedSteps, players, characters, selectedCharacters]);
 
-  const { enabled: projectorEnabled, playersEnabled: projectorPlayersEnabled } = useProjectorSettings();
+  const { enabled: projectorEnabled, playersEnabled: projectorPlayersEnabled, mayorEnabled: projectorMayorEnabled } = useProjectorSettings();
 
-  useEffect(() => {
+  const sendPlayersToProjector = useCallback(() => {
     if (!projectorEnabled) return;
     if (!projectorPlayersEnabled) {
       projector.hidePlayers();
       return;
     }
-    const payload = selectedGameCharacters.map((c) => {
-      const id = c.instanceId || c.id;
-      return {
-        id,
-        name: c.name,
-        icon: c.icon,
-        playerName: c.playerName,
-        team: c.team,
-        alive: aliveCharacters.includes(id),
-      };
-    });
-    projector.updatePlayers(payload);
-  }, [selectedGameCharacters, aliveCharacters, projectorEnabled, projectorPlayersEnabled]);
+    projector.updatePlayers(buildProjectorPlayers(selectedGameCharacters, aliveCharacters, projectorMayorEnabled ? mayor : null));
+  }, [selectedGameCharacters, aliveCharacters, mayor, projectorEnabled, projectorPlayersEnabled, projectorMayorEnabled]);
+
+  useEffect(() => { sendPlayersToProjector(); }, [sendPlayersToProjector]);
 
   // Répondre aux "PROJECTOR_READY" (nouvelle fenêtre projecteur ouverte)
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return;
     const ch = new BroadcastChannel("loupgarou-projector");
     const handler = (e: MessageEvent) => {
-      if (e.data?.type !== "PROJECTOR_READY") return;
-      if (!projectorEnabled) return;
-      if (!projectorPlayersEnabled) {
-        projector.hidePlayers();
-        return;
-      }
-      const payload = selectedGameCharacters.map((c) => {
-        const id = c.instanceId || c.id;
-        return {
-          id,
-          name: c.name,
-          icon: c.icon,
-          playerName: c.playerName,
-          team: c.team,
-          alive: aliveCharacters.includes(id),
-        };
-      });
-      projector.updatePlayers(payload);
+      if (e.data?.type === "PROJECTOR_READY") sendPlayersToProjector();
     };
     ch.addEventListener("message", handler);
     return () => {
       ch.removeEventListener("message", handler);
       ch.close();
     };
-  }, [selectedGameCharacters, aliveCharacters, projectorEnabled, projectorPlayersEnabled]);
+  }, [sendPlayersToProjector]);
 
   const createCharacterWithActions = (char: CharacterType): CharacterType => {
     if (char.id === 'werewolf') {
@@ -311,7 +291,11 @@ const Game = () => {
       timestamp: Date.now()
     };
 
-    setGameNotifications(prev => [...prev, newNotification]);
+    // Un nouveau choix d'amoureux ou de modèle remplace le rappel du précédent
+    setGameNotifications(prev => [
+      ...prev.filter(n => !notification.secretLink || n.secretLink !== notification.secretLink),
+      newNotification
+    ]);
 
     if (notification.duration && 
         !notification.message.includes('amoureux') && 
@@ -325,6 +309,10 @@ const Game = () => {
 
   const dismissNotification = (id: string) => {
     setGameNotifications(prev => prev.filter(n => n.id !== id));
+  };
+
+  const removeSecretNotification = (link: GameNotification['secretLink']) => {
+    setGameNotifications(prev => prev.filter(n => n.secretLink !== link));
   };
 
   const handleKillCharacter = (characterId: string) => {
@@ -404,6 +392,7 @@ const Game = () => {
           ...prev,
           cupidLinks: []
         }));
+        removeSecretNotification('lovers');
         toast.info('Lien amoureux retiré');
         return;
       }
@@ -440,6 +429,7 @@ const Game = () => {
           addNotification({
             message: `${char1.name} et ${char2.name} sont maintenant amoureux ! Si l'un d'eux meurt, l'autre mourra de chagrin.`,
             type: 'info',
+            secretLink: 'lovers',
             icon: <Heart className="h-5 w-5 text-pink-500 fill-pink-500" />,
             duration: 15000
           });
@@ -485,6 +475,7 @@ const Game = () => {
           ...prev,
           wildChildModel: null
         }));
+        removeSecretNotification('model');
         toast.info('Modèle de l\'Enfant Sauvage retiré');
         return;
       }
@@ -502,6 +493,7 @@ const Game = () => {
         addNotification({
           message: `${model.name} est le modèle de l'Enfant Sauvage. Si le modèle meurt, l'Enfant Sauvage deviendra un Loup-Garou.`,
           type: 'info',
+          secretLink: 'model',
           icon: <Leaf className="h-5 w-5 text-green-500" />,
           duration: 15000
         });
@@ -509,6 +501,70 @@ const Game = () => {
     }
   };
   
+  const labelOf = (id: string) => {
+    const character = selectedGameCharacters.find(c => characterKey(c) === id);
+    return character ? playerLabel(character, selectedGameCharacters) : '';
+  };
+
+  const handleSetMayor = (id: string | null) => {
+    setMayor(id);
+    toast.success(id ? `${labelOf(id)} est maire` : "Il n'y a plus de maire");
+  };
+
+  /** Les deux amoureux d'un coup, depuis l'étape de Cupidon */
+  const handleSetLovers = (ids: string[]) => {
+    setCharacterLinks(prev => ({ ...prev, cupidLinks: ids }));
+    const names = ids.map(labelOf).join(' et ');
+    toast.success(`${names} sont maintenant amoureux !`);
+    addNotification({
+      message: `${names} sont maintenant amoureux ! Si l'un d'eux meurt, l'autre mourra de chagrin.`,
+      type: 'info',
+      secretLink: 'lovers',
+      icon: <Heart className="h-5 w-5 text-pink-500 fill-pink-500" />
+    });
+  };
+
+  const linksVisible = characterLinks.linkedCharactersVisible !== false;
+  const toggleLinks = () => {
+    setCharacterLinks(prev => ({ ...prev, linkedCharactersVisible: prev.linkedCharactersVisible === false }));
+  };
+
+  // Un nouveau tirage change les joueurs de rôle : maire et liens de l'ancien tirage n'ont plus de sens
+  const resetMayorAndLinks = () => {
+    setMayor(null);
+    setCharacterLinks(prev => ({ ...prev, cupidLinks: [], wildChildModel: null }));
+    setGameNotifications(prev => prev.filter(n => !n.secretLink));
+  };
+
+  const renderPlayerPicker = () => {
+    if (!playerPick) return null;
+    const close = () => setPlayerPick(null);
+    const alive = selectedGameCharacters.filter(c => aliveCharacters.includes(characterKey(c)));
+    const common = { characters: selectedGameCharacters, showRoles: showPlayerNames, onClose: close };
+
+    if (playerPick === 'mayor') {
+      return <PlayerPickerDialog {...common}
+        title={isMayorDead(mayor, aliveCharacters) ? 'Choisir le nouveau maire' : 'Choisir le maire'}
+        description="Seuls les joueurs vivants sont proposés."
+        candidates={alive} count={1} selected={mayor ? [mayor] : []}
+        onConfirm={([id]) => { handleSetMayor(id); close(); }}
+        onClear={mayor ? () => { handleSetMayor(null); close(); } : undefined} />;
+    }
+    if (playerPick === 'lovers') {
+      return <PlayerPickerDialog {...common}
+        title="Choisir les amoureux" description="Touche les deux joueurs désignés par Cupidon."
+        candidates={alive} count={2} selected={characterLinks.cupidLinks}
+        onConfirm={ids => { handleSetLovers(ids); close(); }}
+        onClear={characterLinks.cupidLinks.length > 0 ? () => { handleLinkCharacter('cupid', '', ''); close(); } : undefined} />;
+    }
+    return <PlayerPickerDialog {...common}
+      title="Choisir le modèle" description="Touche le joueur désigné par l'Enfant sauvage."
+      candidates={alive.filter(c => c.id !== 'wild-child')} count={1}
+      selected={characterLinks.wildChildModel ? [characterLinks.wildChildModel] : []}
+      onConfirm={([id]) => { handleLinkCharacter('wildChild', '', id); close(); }}
+      onClear={characterLinks.wildChildModel ? () => { handleLinkCharacter('wildChild', '', ''); close(); } : undefined} />;
+  };
+
   const handlePlayerNameChange = (characterId: string, name: string) => {
     setSelectedGameCharacters(prev => 
       prev.map(char => 
@@ -532,6 +588,7 @@ const Game = () => {
   const handleRandomAssign = (players: string[]) => {
     try {
       setSelectedGameCharacters(assignPlayersToRoles(selectedGameCharacters, players));
+      resetMayorAndLinks();
       setShowPlayerNames(true);
       toast.success(`Rôles tirés au sort pour ${players.length} joueurs`);
     } catch (e) {
@@ -553,6 +610,7 @@ const Game = () => {
   };
   const handlePhoneDealt = (dealtCharacters: CharacterType[]) => {
     setSelectedGameCharacters(dealtCharacters);
+    resetMayorAndLinks();
     setAliveCharacters(dealtCharacters.map(c => c.instanceId || c.id));
     setShowPlayerNames(true);
     toast.success('Rôles envoyés aux téléphones');
@@ -599,6 +657,9 @@ const Game = () => {
             onToggleStep={handleToggleStep}
             onShowRandomAssignment={handleShowRandomPanel}
             onShowPhoneParty={handleShowPhonePanel}
+            mayor={mayor}
+            characterLinks={characterLinks}
+            onPickPlayer={setPlayerPick}
           />
           {selectedGameCharacters.length > 0 && (
             <div className="mt-6 w-full max-w-md sm:max-w-[600px]">
@@ -640,9 +701,13 @@ const Game = () => {
                 onLinkCharacter={handleLinkCharacter}
                 showPlayerNames={showPlayerNames}
                 onTogglePlayerNames={togglePlayerNames}
+                mayor={mayor}
+                onToggleLinks={toggleLinks}
+                onSetMayor={handleSetMayor}
+                onPickMayor={() => setPlayerPick('mayor')}
               />
               <GameNotifications 
-                notifications={gameNotifications} 
+                notifications={linksVisible ? gameNotifications : gameNotifications.filter(n => !n.secretLink)} 
                 onDismiss={dismissNotification} 
               />
               <div className="mt-10 flex justify-center">
@@ -664,6 +729,7 @@ const Game = () => {
         <SoundSampler />
       </div>
       <GameControlBar />
+      {renderPlayerPicker()}
     </div>
   );
 };

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, LucideIcon } from 'lucide-react';
+import { Check, LucideIcon, UserCheck, UserPlus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getCurrentStepIndex } from '@/lib/stepProgress';
 
@@ -11,6 +11,8 @@ export interface ActionStep {
   iconSrc?: string;
   /** Icône lucide pour les étapes sans personnage */
   Icon?: LucideIcon;
+  /** Choix d'un joueur, indépendant de la case à cocher */
+  picker?: { label: string; value?: string; onOpen: () => void };
 }
 
 interface ActionStepListProps {
@@ -54,14 +56,16 @@ export const ActionStepList: React.FC<ActionStepListProps> = ({
           const Icon = step.Icon;
 
           return (
-            <button
-              key={step.id}
-              type="button"
-              role="checkbox"
-              aria-checked={done}
-              onClick={() => onToggleStep(step.id)}
-              className="flex w-full gap-3 text-left select-none focus:ring-0 focus-visible:ring-2 focus-visible:ring-white/40 rounded-lg"
-            >
+            <div key={step.id} className="relative flex w-full gap-3 text-left select-none">
+              {/* Recouvre toute la ligne : un clic n'importe où coche l'étape, sauf sur le bouton de choix */}
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={done}
+                aria-label={step.title}
+                onClick={() => onToggleStep(step.id)}
+                className="absolute inset-0 z-[1] w-full cursor-pointer rounded-lg focus:ring-0 focus-visible:ring-2 focus-visible:ring-white/40"
+              />
               {/* Numéro et trait de la frise */}
               <div className="flex flex-col items-center">
                 <div
@@ -82,7 +86,7 @@ export const ActionStepList: React.FC<ActionStepListProps> = ({
               {/* Contenu de l'étape */}
               <div
                 className={cn(
-                  'flex flex-1 items-start gap-3 rounded-xl border px-3 py-2 mb-3 transition-all duration-200',
+                  'flex flex-1 min-w-0 flex-wrap items-start gap-3 rounded-xl border px-3 py-2 mb-3 transition-all duration-200',
                   done && 'bg-green-600/10 border-green-600/60 opacity-80',
                   !done && current && 'bg-werewolf-accent/5 border-werewolf-accent shadow-[0_0_20px_-6px_rgba(234,56,76,0.6)]',
                   !done && !current && 'bg-white/[0.03] border-white/10'
@@ -109,8 +113,26 @@ export const ActionStepList: React.FC<ActionStepListProps> = ({
                 >
                   <Check className="h-4 w-4" strokeWidth={3} />
                 </div>
+                {step.picker && (
+                  <div className="relative z-[2] basis-full pb-1 cursor-default">
+                    <button
+                      type="button"
+                      onClick={step.picker.onOpen}
+                      className={cn(
+                        'flex min-h-11 w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm font-semibold transition-colors',
+                        step.picker.value
+                          ? 'border-white/15 bg-white/10 text-white hover:bg-white/15'
+                          : 'border-amber-400/60 bg-amber-500/20 text-amber-100 hover:bg-amber-500/30'
+                      )}
+                    >
+                      {step.picker.value ? <UserCheck className="h-5 w-5 shrink-0" /> : <UserPlus className="h-5 w-5 shrink-0" />}
+                      <span className="min-w-0 flex-1 break-words">{step.picker.value ?? step.picker.label}</span>
+                      {step.picker.value && <span className="shrink-0 text-xs font-normal text-gray-300 underline underline-offset-4">Changer</span>}
+                    </button>
+                  </div>
+                )}
               </div>
-            </button>
+            </div>
           );
         })}
       </div>

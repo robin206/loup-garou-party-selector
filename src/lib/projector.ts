@@ -19,6 +19,7 @@ export type ProjectorPlayer = {
   playerName?: string;
   team: "village" | "werewolf" | "solo";
   alive: boolean;
+  isMayor?: boolean;
 };
 
 const CHANNEL_NAME = "loupgarou-projector";

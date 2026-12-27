@@ -3,7 +3,7 @@ import { CharacterType, CharacterLinks } from '@/types';
 import TooltipWrapper from './TooltipWrapper';
 import { cn } from '@/lib/utils';
 import CharacterDetailsDialog from './CharacterDetailsDialog';
-import { Users, Heart, Leaf, Eye, EyeOff, Projector } from 'lucide-react';
+import { Users, Heart, Eye, EyeOff, Projector } from 'lucide-react';
 import { toast } from 'sonner';
 import projector, { useProjectedRoleId } from '@/lib/projector';
 import { useProjectorSettings } from '@/lib/projectorSettings';
@@ -18,6 +18,13 @@ interface CharactersListProps {
   onPlayerNameChange?: (characterId: string, name: string) => void;
   showPlayerNames?: boolean;
   onTogglePlayerNames?: () => void;
+  /** instanceId du maire */
+  mayor?: string | null;
+  onToggleLinks?: () => void;
+  /** Nomme ce joueur maire */
+  onSetMayor?: (id: string) => void;
+  /** Ouvre le choix du successeur du maire */
+  onPickMayor?: () => void;
 }
 const CharactersList: React.FC<CharactersListProps> = ({
   characters,
@@ -29,7 +36,11 @@ const CharactersList: React.FC<CharactersListProps> = ({
   onLinkCharacter,
   onPlayerNameChange,
   showPlayerNames = false,
-  onTogglePlayerNames
+  onTogglePlayerNames,
+  mayor = null,
+  onToggleLinks,
+  onSetMayor,
+  onPickMayor
 }) => {
   const [selectedCharacter, setSelectedCharacter] = useState<CharacterType | null>(null);
   const projectedRoleId = useProjectedRoleId();
@@ -145,8 +156,12 @@ const CharactersList: React.FC<CharactersListProps> = ({
     onKillCharacter(characterId);
   };
 
+  // Modèle et amoureux ne sont mis en évidence que si le meneur affiche les liens
+  const linksVisible = characterLinks?.linkedCharactersVisible !== false;
+
   // Helper to get the border color for linked characters
   const getCharacterBorderClass = (character: CharacterType) => {
+    if (!linksVisible) return "";
     if (isWildChildModel(character) || character.id === 'wild-child' && characterLinks?.wildChildModel) {
       return "ring-4 ring-green-500";
     }
@@ -162,6 +177,17 @@ const CharactersList: React.FC<CharactersListProps> = ({
         </span>
       </div>;
   };
+  /** Bouton œil : ouvert quand l'information est affichée, barré quand elle est masquée */
+  const toggleButton = (label: string, visible: boolean, onClick: () => void, what: string) => (
+    <button type="button" aria-pressed={visible} title={`${visible ? 'Masquer' : 'Afficher'} ${what}`} onClick={onClick}
+      className={cn(
+        "h-8 px-3 rounded-full flex items-center gap-1.5 whitespace-nowrap text-xs border transition-colors hover:bg-white/15 hover:text-white",
+        visible ? "bg-white/15 border-white/30 text-white" : "bg-white/5 border-white/10 text-gray-400"
+      )}>
+      {visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+      {label}
+    </button>
+  );
   // Une section par camp : libellé, couleurs et compteur vivants / total
   const teams = [
     { key: 'werewolf', label: 'Loups-Garous', chars: werewolfChars, alive: aliveWerewolfCount, text: 'text-werewolf-accent', ring: 'border-werewolf-accent/50', bg: 'from-werewolf-accent/10 to-werewolf-accent/25' },
@@ -170,13 +196,11 @@ const CharactersList: React.FC<CharactersListProps> = ({
   ];
 
   return <div className={cn("glass-card p-4 rounded-2xl", className)}>
-      <div className="flex justify-between items-center mb-4 gap-2">
+      <div className="flex flex-wrap justify-between items-center mb-4 gap-2">
         <h3 className="text-sm font-semibold text-white whitespace-nowrap">Personnages en jeu</h3>
         <div className="flex items-center gap-2">
-          {onTogglePlayerNames && <button type="button" className="h-8 px-3 rounded-full flex items-center gap-1.5 whitespace-nowrap text-xs text-gray-300 bg-white/5 border border-white/10 hover:bg-white/10 hover:text-white transition-colors" onClick={onTogglePlayerNames} title={showPlayerNames ? "Masquer les prénoms" : "Afficher les prénoms"}>
-              {showPlayerNames ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-              {showPlayerNames ? "Masquer" : "Prénoms"}
-            </button>}
+          {onTogglePlayerNames && toggleButton('Prénoms', showPlayerNames, onTogglePlayerNames, 'les prénoms')}
+          {onToggleLinks && toggleButton('Liens', linksVisible, onToggleLinks, 'les liens secrets (modèle, amoureux)')}
           <div className="h-8 flex items-center whitespace-nowrap text-xs bg-white/5 border border-white/10 px-3 rounded-full">
             <Users className="h-3.5 w-3.5 mr-1.5 text-werewolf-accent" />
             <span className="font-bold text-white tabular-nums">{totalAliveCount}</span>
@@ -195,9 +219,12 @@ const CharactersList: React.FC<CharactersListProps> = ({
               {team.chars.map((character, index) => <TooltipWrapper key={character.instanceId || `${character.id}-${index}`} character={character} side="top">
                   <div className={cn("rounded-full border-2 bg-gradient-to-br cursor-pointer transition-all relative mb-1 overflow-visible hover:-translate-y-0.5", isAlive(character) ? cn(team.ring, team.bg) : "border-white/10 from-white/5 to-white/5 grayscale opacity-40", iconSize, getCharacterBorderClass(character))} onClick={() => handleCharacterClick(character)}>
                     <img src={character.icon} alt={character.name} className={cn("w-full h-full object-contain p-1", character.id === 'wild-child' && character.team === 'werewolf' && "animate-pulse-subtle")} />
-                    {isLinkedByCupid(character) && isAlive(character) && <div className="absolute inset-0 flex items-center justify-center">
+                    {linksVisible && isLinkedByCupid(character) && isAlive(character) && <div className="absolute inset-0 flex items-center justify-center">
                         <Heart className="w-12 h-12 text-pink-500 fill-pink-500 opacity-50" />
                       </div>}
+                    {mayor === (character.instanceId || character.id) && (
+                      <span className="absolute -top-2 -left-2 z-10 rounded-full border border-amber-900 bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold uppercase leading-none text-gray-900">Maire</span>
+                    )}
                     {renderPlayerName(character)}
                     {renderProjectorButton(character)}
                   </div>
@@ -206,7 +233,7 @@ const CharactersList: React.FC<CharactersListProps> = ({
           </div>)}
       </div>
       
-      {selectedCharacter && onKillCharacter && <CharacterDetailsDialog character={selectedCharacter} isOpen={!!selectedCharacter} onClose={handleCloseDialog} onKillCharacter={wrappedOnKillCharacter} isAlive={isAlive(selectedCharacter)} gameCharacters={characters} characterLinks={characterLinks} onLinkCharacter={onLinkCharacter} playerName={selectedCharacter.playerName} />}
+      {selectedCharacter && onKillCharacter && <CharacterDetailsDialog character={selectedCharacter} isOpen={!!selectedCharacter} onClose={handleCloseDialog} onKillCharacter={wrappedOnKillCharacter} isAlive={isAlive(selectedCharacter)} gameCharacters={characters} characterLinks={characterLinks} onLinkCharacter={onLinkCharacter} isMayor={mayor === (selectedCharacter.instanceId || selectedCharacter.id)} onSetMayor={onSetMayor} onPickMayor={onPickMayor} playerName={selectedCharacter.playerName} />}
     </div>;
 };
 export default CharactersList;

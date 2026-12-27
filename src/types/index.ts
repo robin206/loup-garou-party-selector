@@ -23,7 +23,7 @@ export type GameState = {
   selectedCharacters: string[];
   currentPhase?: GamePhase;
   aliveCharacters?: string[];
-  mayor?: string;
+  mayor?: string | null; // instanceId du maire
   dayCount?: number;
   characterLinks?: CharacterLinks; // Added for linked characters
   showPlayerNames?: boolean; // To control visibility of player names
@@ -64,6 +64,8 @@ export type GameNotification = {
   message: string;
   type: 'warning' | 'info' | 'error' | 'success';
   icon?: React.ReactNode;
+  /** Révèle un lien secret : masquée avec les liens, remplacée si le choix change */
+  secretLink?: 'lovers' | 'model';
   duration?: number; // Time in milliseconds before the notification is automatically removed
   timestamp: number; // To sort notifications by time
 };

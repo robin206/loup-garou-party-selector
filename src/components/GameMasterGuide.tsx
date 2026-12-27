@@ -1,5 +1,5 @@
 import React from 'react';
-import { GamePhase, CharacterType } from '@/types';
+import { GamePhase, CharacterLinks, CharacterType } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Moon, Sun, Crown, SkullIcon, ArrowRight, Users, MessagesSquare, Vote, UserX } from 'lucide-react';
 import Timer from './Timer';
@@ -8,6 +8,7 @@ import { ActionStepList, ActionStep } from './ActionStepList';
 import { PhaseFooter } from './PhaseFooter';
 import { countRemainingSteps } from '@/lib/stepProgress';
 import { getOrderedCharacterActions } from '@/lib/nightActions';
+import { characterKey, isMayorDead, playerLabel } from '@/lib/players';
 import { cn } from '@/lib/utils';
 
 interface GameMasterGuideProps {
@@ -24,7 +25,15 @@ interface GameMasterGuideProps {
   onShowRandomAssignment?: () => void;
   /** Affiche le bloc Partie par téléphone (lien dans l'étape 1 de la préparation) */
   onShowPhoneParty?: () => void;
+  /** instanceId du maire */
+  mayor?: string | null;
+  characterLinks?: CharacterLinks;
+  /** Ouvre le choix d'un joueur depuis une étape */
+  onPickPlayer?: (kind: PlayerPick) => void;
 }
+
+/** Choix de joueur proposés dans les étapes */
+export type PlayerPick = 'mayor' | 'lovers' | 'model';
 
 const GameMasterGuide: React.FC<GameMasterGuideProps> = ({
   characters,
@@ -36,8 +45,37 @@ const GameMasterGuide: React.FC<GameMasterGuideProps> = ({
   completedSteps = [],
   onToggleStep = () => {},
   onShowRandomAssignment,
-  onShowPhoneParty
+  onShowPhoneParty,
+  mayor = null,
+  characterLinks,
+  onPickPlayer = () => {}
 }) => {
+  const labelOf = (id: string) => {
+    const character = characters.find(c => characterKey(c) === id);
+    return character ? playerLabel(character, characters) : '';
+  };
+  const linksVisible = characterLinks?.linkedCharactersVisible !== false;
+  const lovers = characterLinks?.cupidLinks ?? [];
+  const model = characterLinks?.wildChildModel;
+
+  const pickerFor = (charId: string): ActionStep['picker'] => {
+    if (charId === 'cupid') {
+      return {
+        label: lovers.length === 1 ? 'Choisir le second amoureux' : 'Choisir les amoureux',
+        value: lovers.length === 2 ? (linksVisible ? `Amoureux : ${lovers.map(labelOf).join(' et ')}` : 'Amoureux choisis') : undefined,
+        onOpen: () => onPickPlayer('lovers')
+      };
+    }
+    if (charId === 'wild-child') {
+      return {
+        label: 'Choisir le modèle',
+        value: model ? (linksVisible ? `Modèle : ${labelOf(model)}` : 'Modèle choisi') : undefined,
+        onOpen: () => onPickPlayer('model')
+      };
+    }
+    return undefined;
+  };
+
   const characterToStep = (char: CharacterType): ActionStep => {
     const hasPicto = typeof char.icon === 'string' && char.icon.startsWith('/');
     return {
@@ -45,7 +83,8 @@ const GameMasterGuide: React.FC<GameMasterGuideProps> = ({
       title: char.name,
       description: char.actionDescription || `Action de ${char.name}`,
       iconSrc: hasPicto ? char.icon : undefined,
-      Icon: hasPicto ? undefined : Users
+      Icon: hasPicto ? undefined : Users,
+      picker: pickerFor(char.id)
     };
   };
 
@@ -112,7 +151,8 @@ const GameMasterGuide: React.FC<GameMasterGuideProps> = ({
       case 'firstDay': {
         const steps: ActionStep[] = [
           { id: 'day:wake', title: 'Réveil du village', description: "Demandez à tous les joueurs d'ouvrir les yeux.", Icon: Sun },
-          { id: 'day:mayor-election', title: 'Élection du maire', description: "Chaque joueur peut se présenter en 30 secondes, puis procédez au vote. Le maire aura une voix prépondérante en cas d'égalité.", iconSrc: '/img/perso_maire.svg' },
+          { id: 'day:mayor-election', title: 'Élection du maire', description: "Chaque joueur peut se présenter en 30 secondes, puis procédez au vote. Le maire aura une voix prépondérante en cas d'égalité.", iconSrc: '/img/perso_maire.svg',
+            picker: { label: 'Choisir le maire', value: mayor ? `Maire : ${labelOf(mayor)}` : undefined, onOpen: () => onPickPlayer('mayor') } },
           { id: 'day:mayor-announce', title: 'Annonce du maire', description: 'Annoncez le maire élu.', Icon: Crown }
         ];
         return <div>
@@ -259,6 +299,21 @@ const GameMasterGuide: React.FC<GameMasterGuideProps> = ({
         </div>
 
         {getCurrentTeamCounts()}
+
+        {phase !== 'setup' && phase !== 'gameEnd' && isMayorDead(mayor, aliveCharacters) && (
+          <div role="alert" className="mb-5 rounded-xl border border-amber-400/60 bg-amber-500/15 p-3">
+            <div className="flex items-start gap-3">
+              <Crown className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
+              <p className="text-sm text-amber-50">
+                <span className="font-semibold">Le maire est mort ({labelOf(mayor!)}).</span>{' '}
+                {phase === 'day' || phase === 'firstDay' ? 'Il désigne son successeur.' : 'Il désignera son successeur au matin.'}
+              </p>
+            </div>
+            <Button type="button" onClick={() => onPickPlayer('mayor')} className="mt-3 w-full bg-amber-400 font-semibold text-gray-900 hover:bg-amber-300">
+              Choisir le nouveau maire
+            </Button>
+          </div>
+        )}
 
         <div>
           {getPhaseInstructions()}
