@@ -47,7 +47,8 @@
     
     <!-- Script d'enregistrement du Service Worker amélioré -->
     <script>
-      if ('serviceWorker' in navigator) {
+      // La page joueur s'en passe : il ferait télécharger environ 27 Mo à chaque téléphone
+      if ('serviceWorker' in navigator && !window.location.pathname.startsWith('/rejoindre')) {
         window.addEventListener('load', async () => {
           try {
             // Essayer de supprimer d'abord les anciens service workers

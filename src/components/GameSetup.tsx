@@ -1,5 +1,6 @@
 
 import React from 'react';
+import { countPlayers } from '@/lib/expandRoles';
 import { GameState } from '@/types';
 import CharacterList from './CharacterList';
 import { useGameSetup } from '@/hooks/useGameSetup';
@@ -72,7 +73,7 @@ const GameSetup: React.FC<GameSetupProps> = ({ onStartGame }) => {
 
       <StartGameButton 
         onStartGame={handleStartGame}
-        playersCount={selectedCharactersCount}
+        playersCount={countPlayers(selectedCharacters)}
         disabled={selectedCharactersCount < 3}
         hasActiveGame={hasActiveGame}
         onContinueGame={handleContinueGame}

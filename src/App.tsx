@@ -1,5 +1,5 @@
 
-import React from "react";
+import React, { lazy, Suspense } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -18,6 +18,9 @@ import Distribution from "./pages/Distribution";
 import MusicAdmin from "./pages/MusicAdmin";
 import NotFound from "./pages/NotFound";
 
+// Page des joueurs, chargée à part : elle n'a besoin ni des musiques ni des lumières
+const Join = lazy(() => import("./pages/Join"));
+
 // Create a client
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -28,9 +31,8 @@ const queryClient = new QueryClient({
   }
 });
 
-const App = () => {
+const MasterApp = () => {
   return (
-    <BrowserRouter>
       <ThemeProvider defaultTheme="light" enableSystem={false} storageKey="werewolf-theme">
         <QueryClientProvider client={queryClient}>
           <TooltipProvider>
@@ -55,8 +57,23 @@ const App = () => {
           </TooltipProvider>
         </QueryClientProvider>
       </ThemeProvider>
-    </BrowserRouter>
   );
 };
+
+const joinPage = (
+  <Suspense fallback={<div className="app-shell" />}>
+    <Join />
+  </Suspense>
+);
+
+const App = () => (
+  <BrowserRouter>
+    <Routes>
+      <Route path="/rejoindre" element={joinPage} />
+      <Route path="/rejoindre/:code" element={joinPage} />
+      <Route path="*" element={<MasterApp />} />
+    </Routes>
+  </BrowserRouter>
+);
 
 export default App;

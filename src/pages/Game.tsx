@@ -1,5 +1,5 @@
 import React from "react";
-import { useState, useEffect } from 'react';
+import { lazy, Suspense, useCallback, useState, useEffect } from 'react';
 import { useLocation, Navigate, useNavigate } from 'react-router-dom';
 import { GameState, CharacterType, GamePhase, CharacterLinks, GameNotification } from '@/types';
 import Header from '@/components/Header';
@@ -11,6 +11,9 @@ import GameNotifications from '@/components/GameNotifications';
 import PlayerNamesEditor from '@/components/PlayerNamesEditor';
 import RandomAssignmentPanel from '@/components/RandomAssignmentPanel';
 import { assignPlayersToRoles } from '@/lib/randomAssignment';
+import { countPlayersByRole } from '@/lib/expandRoles';
+import { loadLink, PartyLink, saveLink } from '@/lib/phone/party';
+import { usePhoneSync } from '@/lib/phone/usePhoneSync';
 import GameControlBar from '@/components/GameControlBar';
 import { Heart, Skull, Leaf, Target, Swords } from 'lucide-react';
 import { toast } from 'sonner';
@@ -24,13 +27,22 @@ import { Button } from "@/components/ui/button";
 
 const GAME_STATE_STORAGE_KEY = 'werewolf-game-current-state';
 
+const PhonePartyPanel = lazy(() => import('@/components/phone/PhonePartyPanel'));
+
 const Game = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { playHunterWarning } = useAudio();
   const { startAmbiance } = useAmbianceControl();
   
-  const initialGameState = location.state as GameState || JSON.parse(localStorage.getItem(GAME_STATE_STORAGE_KEY) || 'null');
+  // Lu une seule fois. L'état de navigation survit à un rechargement de page et contient la partie
+  // telle qu'elle était au départ : on l'efface ensuite pour que la sauvegarde soit reprise.
+  const [initialGameState] = useState<GameState | null>(
+    () => location.state as GameState || JSON.parse(localStorage.getItem(GAME_STATE_STORAGE_KEY) || 'null')
+  );
+  useEffect(() => {
+    if (location.state) navigate(location.pathname, { replace: true, state: null });
+  }, [location, navigate]);
   
   if (!initialGameState) {
     return <Navigate to="/" replace />;
@@ -65,10 +77,7 @@ const Game = () => {
         
         toast.success(`Partie restaurée avec ${players} joueurs et ${selectedCharacters.length} rôles!`);
       } else {
-        const characterCounts: Record<string, number> = {};
-        selectedCharacters.forEach(charId => {
-          characterCounts[charId] = (characterCounts[charId] || 0) + 1;
-        });
+        const characterCounts = countPlayersByRole(selectedCharacters);
         
         const expandedCharacters: CharacterType[] = [];
         
@@ -530,11 +539,38 @@ const Game = () => {
     }
   };
 
+  // Partie par téléphone : inscription par QR code, tirage et état du jeu envoyés aux joueurs
+  const [phoneLink, setPhoneLink] = useState<PartyLink | null>(() => loadLink());
+  const [showPhonePanel, setShowPhonePanel] = useState(false);
+  const phoneActive = usePhoneSync(phoneLink, gamePhase, dayCount, aliveCharacters, selectedGameCharacters);
+  const handlePhoneLinkChange = useCallback((link: PartyLink | null) => {
+    saveLink(link);
+    setPhoneLink(link);
+  }, []);
+  const handleShowPhonePanel = () => {
+    setShowPhonePanel(true);
+    setTimeout(() => document.getElementById('partie-telephone')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+  };
+  const handlePhoneDealt = (dealtCharacters: CharacterType[]) => {
+    setSelectedGameCharacters(dealtCharacters);
+    setAliveCharacters(dealtCharacters.map(c => c.instanceId || c.id));
+    setShowPlayerNames(true);
+    toast.success('Rôles envoyés aux téléphones');
+  };
+
   const togglePlayerNames = () => {
     setShowPlayerNames(prev => !prev);
   };
   
   const handleEndGame = () => {
+    // Les joueurs restent inscrits, leurs téléphones attendent la partie suivante
+    if (phoneActive && phoneLink) {
+      const { id } = phoneLink;
+      handlePhoneLinkChange({ id, dealt: {} });
+      import('@/lib/phone/client')
+        .then(({ host }) => host.reopen(id, []))
+        .catch(() => toast.error("Les téléphones n'ont pas été prévenus de la fin de partie"));
+    }
     // La fin de partie n'impacte plus le projecteur (reste sur la vidéo en cours)
     localStorage.removeItem(GAME_STATE_STORAGE_KEY);
     toast.success("Partie terminée et sauvegarde effacée");
@@ -562,16 +598,32 @@ const Game = () => {
             completedSteps={completedSteps}
             onToggleStep={handleToggleStep}
             onShowRandomAssignment={handleShowRandomPanel}
+            onShowPhoneParty={handleShowPhonePanel}
           />
           {selectedGameCharacters.length > 0 && (
             <div className="mt-6 w-full max-w-md sm:max-w-[600px]">
               {gamePhase === 'setup' && (
                 <div className="mb-4 space-y-4">
-                  <PlayerNamesEditor
-                    characters={selectedGameCharacters}
-                    onPlayerNameChange={handlePlayerNameChange}
-                  />
-                  {showRandomPanel && (
+                  {(showPhonePanel || phoneActive) && (
+                    <Suspense fallback={null}>
+                      <PhonePartyPanel
+                        characters={selectedGameCharacters}
+                        link={phoneLink}
+                        dealtGame={phoneActive}
+                        onLinkChange={handlePhoneLinkChange}
+                        onDealt={handlePhoneDealt}
+                        onClose={() => setShowPhonePanel(false)}
+                      />
+                    </Suspense>
+                  )}
+                  {/* Rôles distribués sur les téléphones : on ne change plus un prénom à la main */}
+                  {!phoneActive && (
+                    <PlayerNamesEditor
+                      characters={selectedGameCharacters}
+                      onPlayerNameChange={handlePlayerNameChange}
+                    />
+                  )}
+                  {showRandomPanel && !phoneActive && (
                     <RandomAssignmentPanel
                       characters={selectedGameCharacters}
                       onAssign={handleRandomAssign}

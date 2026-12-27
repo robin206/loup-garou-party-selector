@@ -22,6 +22,8 @@ interface GameMasterGuideProps {
   onToggleStep?: (stepId: string) => void;
   /** Affiche le bloc Partie aléatoire (lien dans l'étape 1 de la préparation) */
   onShowRandomAssignment?: () => void;
+  /** Affiche le bloc Partie par téléphone (lien dans l'étape 1 de la préparation) */
+  onShowPhoneParty?: () => void;
 }
 
 const GameMasterGuide: React.FC<GameMasterGuideProps> = ({
@@ -33,7 +35,8 @@ const GameMasterGuide: React.FC<GameMasterGuideProps> = ({
   onReturnToSetup,
   completedSteps = [],
   onToggleStep = () => {},
-  onShowRandomAssignment
+  onShowRandomAssignment,
+  onShowPhoneParty
 }) => {
   const characterToStep = (char: CharacterType): ActionStep => {
     const hasPicto = typeof char.icon === 'string' && char.icon.startsWith('/');
@@ -82,7 +85,16 @@ const GameMasterGuide: React.FC<GameMasterGuideProps> = ({
                         className="font-semibold text-werewolf-accent underline underline-offset-4 hover:text-red-300"
                       >
                         partie aléatoire
-                      </button>.
+                      </button>
+                      {onShowPhoneParty && <>, ou envoyez les rôles{' '}
+                        <button
+                          type="button"
+                          data-keep-color
+                          onClick={onShowPhoneParty}
+                          className="font-semibold text-werewolf-accent underline underline-offset-4 hover:text-red-300"
+                        >
+                          par téléphone
+                        </button></>}.
                     </>
                   : 'Distribuez les cartes aux joueurs.',
                 'Demandez à chaque joueur de consulter son rôle discrètement.'

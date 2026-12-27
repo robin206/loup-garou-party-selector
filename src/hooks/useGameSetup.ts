@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { CharacterType, GameState, ExpansionType } from '@/types';
 import { allCharacters, getExpansions } from '@/data/characters';
 import { toast } from 'sonner';
+import { countPlayers } from '@/lib/expandRoles';
 
 const STORAGE_KEY = 'werewolf-game-selection';
 const GAME_STATE_STORAGE_KEY = 'werewolf-game-current-state';
@@ -171,7 +172,7 @@ export const useGameSetup = (onStartGame?: (gameState: GameState) => void) => {
       selectedExpansion
     }));
     const gameState: GameState = {
-      players: selectedCharacters.length,
+      players: countPlayers(selectedCharacters),
       characters: characters,
       selectedCharacters: selectedCharacters
     };
