@@ -17,10 +17,9 @@ export const isMayorDead = (mayor: string | null, aliveIds: string[]) => !!mayor
 /**
  * Joueurs envoyés au projecteur, vu par tout le village. Le camp est celui de la carte d'origine :
  * le passage de l'Enfant sauvage chez les loups doit rester secret (couleur et ordre d'affichage).
+ * Le maire n'est pas envoyé non plus : le village le connaît, son macaron révélerait donc son rôle.
  */
-export function buildProjectorPlayers(
-  characters: CharacterType[], aliveIds: string[], mayor: string | null
-): ProjectorPlayer[] {
+export function buildProjectorPlayers(characters: CharacterType[], aliveIds: string[]): ProjectorPlayer[] {
   return characters.map(c => {
     const id = characterKey(c);
     return {
@@ -30,7 +29,6 @@ export function buildProjectorPlayers(
       playerName: c.playerName,
       team: getCharacterById(c.id)?.team ?? c.team,
       alive: aliveIds.includes(id),
-      isMayor: id === mayor,
     };
   });
 }

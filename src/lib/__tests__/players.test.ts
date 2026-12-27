@@ -11,13 +11,7 @@ describe('players', () => {
     const before = [mk('wild-child', 'village'), mk('werewolf', 'werewolf')];
     const after = [mk('wild-child', 'werewolf'), mk('werewolf', 'werewolf')];
     const alive = ['wild-child', 'werewolf'];
-    expect(buildProjectorPlayers(after, alive, null)).toEqual(buildProjectorPlayers(before, alive, null));
-  });
-
-  it('marque un seul maire, par instance', () => {
-    const chars = [mk('villager', 'village', { instanceId: 'villager-1' }), mk('villager', 'village', { instanceId: 'villager-2' })];
-    expect(buildProjectorPlayers(chars, [], 'villager-2').map(p => p.isMayor)).toEqual([false, true]);
-    expect(buildProjectorPlayers(chars, [], null).some(p => p.isMayor)).toBe(false);
+    expect(buildProjectorPlayers(after, alive)).toEqual(buildProjectorPlayers(before, alive));
   });
 
   it('signale un maire mort sans successeur', () => {

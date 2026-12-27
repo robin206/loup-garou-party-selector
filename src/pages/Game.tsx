@@ -131,7 +131,7 @@ const Game = () => {
     }
   }, [gamePhase, dayCount, aliveCharacters, characterLinks, mayor, showPlayerNames, selectedGameCharacters, completedSteps, players, characters, selectedCharacters]);
 
-  const { enabled: projectorEnabled, playersEnabled: projectorPlayersEnabled, mayorEnabled: projectorMayorEnabled } = useProjectorSettings();
+  const { enabled: projectorEnabled, playersEnabled: projectorPlayersEnabled } = useProjectorSettings();
 
   const sendPlayersToProjector = useCallback(() => {
     if (!projectorEnabled) return;
@@ -139,8 +139,8 @@ const Game = () => {
       projector.hidePlayers();
       return;
     }
-    projector.updatePlayers(buildProjectorPlayers(selectedGameCharacters, aliveCharacters, projectorMayorEnabled ? mayor : null));
-  }, [selectedGameCharacters, aliveCharacters, mayor, projectorEnabled, projectorPlayersEnabled, projectorMayorEnabled]);
+    projector.updatePlayers(buildProjectorPlayers(selectedGameCharacters, aliveCharacters));
+  }, [selectedGameCharacters, aliveCharacters, projectorEnabled, projectorPlayersEnabled]);
 
   useEffect(() => { sendPlayersToProjector(); }, [sendPlayersToProjector]);
 
